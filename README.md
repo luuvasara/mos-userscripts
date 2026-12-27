@@ -17,7 +17,7 @@ To build the package yourself: `./build.sh` (needs git and Docker) writes `dist/
 ## What it does
 
 - Scripts go to `/boot/optional/scripts/cron`, so they and their jobs are kept over a restart.
-- Hourly, daily, weekly and monthly become the times Unraid uses by default. Custom times are checked before they are used. "At startup of array" and "at first array start" become `@reboot`.
+- Hourly, daily, weekly and monthly become the times Unraid uses by default. Custom times are checked before they are used. Scripts that ran at the start of the array get `@reboot`.
 - A script arrives switched off if it names Unraid commands or paths (ex. `mdcmd`, `/mnt/user`), had no schedule, asks for arguments, has a time that is not valid, or needs an interpreter the server does not have.
 - A converted script does not start while its previous run is still going. This is one commented line in the script, or the small wrapper for other interpreters.
 - An existing job or script file is never changed.
