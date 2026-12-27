@@ -1,0 +1,13 @@
+{
+  "name": "User Scripts Import",
+  "description": "Turns a copy of Unraid's User Scripts folder into jobs on the MOS cron page.",
+  "category": ["Tools"],
+  "repository": "https://github.com/luuvasara/mos-userscripts",
+  "driver": false,
+  "settings": true,
+  "icon": "",
+  "homepage": "https://github.com/luuvasara/mos-userscripts",
+  "author": "luuvasara",
+  "readme_url": "https://raw.githubusercontent.com/luuvasara/mos-userscripts/main/README.md",
+  "architecture": ["amd64", "arm64"]
+}

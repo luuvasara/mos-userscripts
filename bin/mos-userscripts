@@ -1,0 +1,321 @@
+#!/bin/bash
+# Turns a copy of the folder of Unraid's User Scripts plugin into jobs on MOS's cron page.
+#   mos-userscripts plan|apply
+# The folder (with scripts/ and schedule.json) is "source" in the plugin's settings.
+# plan only shows; apply writes. An existing job or script is never changed, and a
+# script that relies on Unraid arrives switched off.
+# The answer is JSON. An error is JSON on stderr with exit code 1: MOS hands its page
+# the stderr of a failed command, not the stdout.
+set -euo pipefail
+export LC_ALL=C
+umask 077
+
+SETTINGS=${SETTINGS:-/boot/optional/plugins/userscripts/settings.json}
+CRON_JSON=${CRON_JSON:-/boot/config/system/cron.json}
+SCRIPTS=${SCRIPTS:-/boot/optional/scripts/cron}
+CRON_UPDATE=${CRON_UPDATE:-/usr/local/bin/mos-cron_update}
+LOCKS=${LOCKS:-/run}
+MAX_SIZE=1048576
+MAX_SCRIPTS=200
+
+fail() {
+	jq -nc --arg e "$1" '{error: $e}' >&2
+	exit 1
+}
+
+mode=${1:-plan}
+case $mode in plan | apply) ;; *) fail "usage: mos-userscripts plan|apply" ;; esac
+
+work=$(mktemp -d)
+created=()
+done_=""
+cleanup() {
+	# A run that did not finish leaves no script without its job behind.
+	if [ -z "$done_" ] && [ ${#created[@]} -gt 0 ]; then rm -f -- "${created[@]}"; fi
+	rm -rf -- "$work"
+}
+trap cleanup EXIT
+
+if [ "$mode" = apply ]; then
+	exec 9>"$LOCKS/mos-userscripts.lock"
+	flock -w 20 9 || fail "Another import is still running. Wait for it, then try again."
+fi
+
+src=/boot/optional/user.scripts
+if [ -e "$SETTINGS" ]; then
+	src=$(jq -r '.source // "/boot/optional/user.scripts" | strings' "$SETTINGS" 2>"$work/jq.err") ||
+		fail "The plugin's settings file $SETTINGS cannot be read. Save the folder again on this page."
+fi
+[[ $src == /* ]] || fail "The folder must be a full path that starts with /, ex. /boot/optional/user.scripts."
+[ -d "$src/scripts" ] || fail "No scripts folder in $src. Copy the folder config/plugins/user.scripts from the Unraid flash drive there, or name the folder you copied it to."
+
+jobs='[]'
+if [ -e "$CRON_JSON" ]; then
+	cp -- "$CRON_JSON" "$work/before"
+	if [ -s "$work/before" ]; then
+		jobs=$(jq -c 'if type == "array" and all(.[]; type == "object") then . else error("not a list of jobs") end' "$work/before" 2>"$work/jq.err") ||
+			fail "MOS's cron list $CRON_JSON cannot be read, so nothing is changed. Repair or restore that file, then try again."
+	fi
+fi
+
+warning=""
+schedules='{}'
+if [ -e "$src/schedule.json" ]; then
+	if ! schedules=$(jq -c 'if type == "object" then . else error("not an object") end' "$src/schedule.json" 2>"$work/jq.err"); then
+		schedules='{}'
+		warning="schedule.json cannot be read, so every script arrives switched off. Copy the file again, or set the times on the cron page."
+	fi
+fi
+
+# Unraid's default times for its named schedules.
+schedule_of() { # frequency custom
+	case $1 in
+	hourly) echo "47 * * * *" ;;
+	daily) echo "40 4 * * *" ;;
+	weekly) echo "30 4 * * 0" ;;
+	monthly) echo "20 4 1 * *" ;;
+	boot | start) echo "@reboot" ;;
+	custom) printf '%s\n' "$2" ;;
+	*) echo "" ;;
+	esac
+}
+
+# One field of a cron time. A single wrong value would make cron refuse the whole
+# table, every other job included.
+field_ok() { # value min max names
+	local value=$1 min=$2 max=$3 names=$4 part first last step all
+	local -a parts
+	if [ -n "$names" ] && [[ ${value,,} =~ ^($names)$ ]]; then return 0; fi
+	[[ $value =~ ^[0-9*/,-]+$ && $value != ,* && $value != *, && $value != *,,* ]] || return 1
+	IFS=, read -ra parts <<<"$value"
+	for part in "${parts[@]}"; do
+		[[ $part =~ ^(\*|([0-9]{1,2})(-([0-9]{1,2}))?)(/([0-9]{1,2}))?$ ]] || return 1
+		all=${BASH_REMATCH[1]} first=${BASH_REMATCH[2]} last=${BASH_REMATCH[4]} step=${BASH_REMATCH[6]}
+		if [ -n "$step" ]; then
+			((10#$step >= 1)) || return 1
+			[ "$all" = "*" ] || [ -n "$last" ] || return 1
+		fi
+		if [ -n "$first" ]; then
+			((10#$first >= min && 10#$first <= max)) || return 1
+			if [ -n "$last" ]; then ((10#$last >= 10#$first && 10#$last <= max)) || return 1; fi
+		fi
+	done
+}
+
+# Prints the time with single spaces, or fails.
+cron_time() {
+	local -a f
+	case $1 in @reboot | @hourly | @daily | @weekly | @monthly | @yearly | @annually | @midnight)
+		echo "$1"
+		return
+		;;
+	esac
+	[[ $1 != *$'\n'* ]] || return 1
+	read -ra f <<<"$1"
+	[ ${#f[@]} = 5 ] || return 1
+	field_ok "${f[0]}" 0 59 "" && field_ok "${f[1]}" 0 23 "" && field_ok "${f[2]}" 1 31 "" &&
+		field_ok "${f[3]}" 1 12 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec' &&
+		field_ok "${f[4]}" 0 7 'sun|mon|tue|wed|thu|fri|sat' || return 1
+	echo "${f[*]}"
+}
+
+# MOS writes the name into the crontab with "echo -e": a backslash or a line break
+# in it could add lines of its own there. A slash would break MOS's addresses.
+clean_name() {
+	jq -rn --arg n "$1" '$n | gsub("[\\x00-\\x1f\\x7f\\\\\"]"; "") | gsub("/"; "-") | .[0:100]
+		| sub("^ +"; "") | sub(" +$"; "") | if . == "" or . == "." or . == ".." or . == "null" then "script" else . end'
+}
+
+# The same file name rule as MOS uses for its own cron scripts.
+safe_name() {
+	local s
+	s=$(printf '%s' "$1" | tr -c 'a-zA-Z0-9_-' '_' | tr -s '_' | tr 'A-Z' 'a-z')
+	while [[ $s == [_-]* ]]; do s=${s:1}; done
+	s=${s:0:80}
+	s=${s%_}
+	printf '%s' "${s:-script}"
+}
+
+# What in a script will not work on MOS, or would work on the wrong files.
+needs() {
+	local found=() p
+	for p in mdcmd /usr/local/emhttp /var/local/emhttp /boot/config /boot/logs /boot/custom \
+		/etc/rc.d/ /usr/local/bin/mover 'installpkg ' 'upgradepkg ' 'plugin install' /var/lib/docker/unraid \
+		/mnt/user /mnt/cache; do
+		if grep -qF -- "$p" "$1"; then found+=("$p"); fi
+	done
+	if grep -qE '/mnt/disk[0-9]' "$1"; then found+=("/mnt/disk1 and so on"); fi
+	printf '%s\n' "${found[@]+"${found[@]}"}" | jq -R . | jq -sc 'map(select(. != ""))'
+}
+
+# Writes the files of one script to $work: main.sh, and body for another interpreter.
+convert() { # file safe
+	local first prog="" arg="" lock quoted
+	missing=""
+	lock=$(printf '%q' "$LOCKS/mos-userscripts-$2.lock")
+	rm -f -- "$work/main.sh" "$work/body"
+	tr -d '\r' <"$1" >"$work/clean"
+	IFS= read -r first <"$work/clean" || true
+	if [[ $first == '#!'* ]]; then
+		read -r prog arg <<<"${first:2}" || true
+	fi
+	case "${prog##*/} ${arg%% *}" in
+	" " | "bash "* | "sh "* | "env bash" | "env sh")
+		{
+			if [ -n "$prog" ]; then printf '%s\n' "$first"; else echo '#!/bin/bash'; fi
+			# One line, so the script stays editable on the cron page.
+			printf '[ "${MOS_US_LOCK:-}" = "$0" ] || MOS_US_LOCK=$0 exec flock -n -o %s bash "$0" "$@" # never twice at once\n' "$lock"
+			if [ -n "$prog" ]; then tail -n +2 "$work/clean"; else cat "$work/clean"; fi
+		} >"$work/main.sh"
+		;;
+	*)
+		# Another interpreter. It is named on the command line, because files
+		# on a FAT boot drive cannot be executed.
+		if [ "${prog##*/}" = env ]; then
+			command -v -- "${arg%% *}" >/dev/null || missing=${arg%% *}
+		else
+			[ -x "$prog" ] || missing=${prog:-unknown}
+		fi
+		cp -- "$work/clean" "$work/body"
+		printf -v quoted '%q' "$prog"
+		if [ -n "$arg" ]; then quoted+=" $(printf '%q' "$arg")"; fi
+		printf '#!/bin/bash\n# Runs %s.script with its own interpreter, never twice at once.\nexec flock -n -o %s %s %q\n' \
+			"$2" "$lock" "$quoted" "$SCRIPTS/$2.script" >"$work/main.sh"
+		;;
+	esac
+}
+
+same_or_absent() { # new existing
+	if [ ! -e "$2" ] && [ ! -L "$2" ]; then return 0; fi
+	[ -f "$2" ] && [ ! -L "$2" ] && cmp -s -- "$1" "$2"
+}
+
+put() { # from to
+	if [ ! -e "$2" ]; then created+=("$2"); fi
+	cp -- "$1" "$2"
+}
+
+out='[]'
+n=0
+declare -A names=() safes=()
+shopt -s nullglob dotglob
+for dir in "$src/scripts"/*/; do
+	dir=${dir%/}
+	folder=${dir##*/}
+	[ -e "$dir/script" ] || [ -L "$dir/script" ] || continue
+	if [ $n -ge $MAX_SCRIPTS ]; then
+		warning="${warning:+$warning }Only the first $MAX_SCRIPTS scripts are read. Move those already imported out of the folder, then check again."
+		break
+	fi
+	n=$((n + 1))
+
+	raw=$folder
+	if [ -f "$dir/name" ] && [ ! -L "$dir/name" ] && [ -s "$dir/name" ]; then
+		raw=$(head -c 400 "$dir/name" | head -n1 | tr -d '\r\000')
+	fi
+	name=$(clean_name "$raw")
+	safe=$(safe_name "$name")
+	# Two scripts of one name in the folder both get in.
+	base_name=$name base_safe=$safe i=2
+	while [ -n "${names[$name]:-}" ] || [ -n "${safes[$safe]:-}" ]; do
+		name="$base_name $i" safe="${base_safe}_$i"
+		i=$((i + 1))
+	done
+	names[$name]=1 safes[$safe]=1
+
+	refused=""
+	if [ -L "$dir" ] || [ -L "$dir/script" ] || [ ! -f "$dir/script" ]; then
+		refused="it is a link or not a plain file, and could point at any file on the server. Copy the real file in its place."
+	elif [ "$(stat -c %s -- "$dir/script")" -gt $MAX_SIZE ]; then
+		refused="it is larger than 1 MiB, which is not a normal script. Keep the program elsewhere and call it from a short script."
+	elif [ "$(tr -d '\000' <"$dir/script" | wc -c)" != "$(stat -c %s -- "$dir/script")" ]; then
+		refused="it is not a text file (ex. a compiled program or UTF-16 text). Save it as plain UTF-8 text."
+	fi
+	if [ -n "$refused" ]; then
+		out=$(jq -c --arg n "$name" --arg note "$refused" \
+			'. + [{name: $n, was: "", schedule: "", enabled: false, needs: [], action: "refuse", note: $note}]' <<<"$out")
+		continue
+	fi
+
+	entry=$(jq -c --arg s "/boot/config/plugins/user.scripts/scripts/$folder/script" '(.[$s] | objects) // {}' <<<"$schedules")
+	freq=$(jq -r '(.frequency | strings) // "disabled"' <<<"$entry")
+	custom=$(jq -r '(.custom | strings) // ""' <<<"$entry")
+	at=$(schedule_of "$freq" "$custom")
+	need=$(needs "$dir/script")
+	enabled=true note=""
+	if [ -z "$at" ]; then
+		enabled=false at="@daily"
+		case $freq in
+		stop) note="ran when the array stopped, a time MOS's cron does not have" ;;
+		disabled) note="was not scheduled" ;;
+		*) note="has a schedule this plugin does not know" ;;
+		esac
+	elif ! at=$(cron_time "$at"); then
+		enabled=false at="@daily"
+		note="its custom schedule is not five valid cron fields, ex. 30 4 * * 0"
+	elif [ "$freq" = start ]; then
+		note="ran when the array started; now when the server starts, possibly before pools are mounted"
+	elif [ "$at" = "@reboot" ]; then
+		note="runs when the server starts, possibly before pools are mounted"
+	fi
+	if [ "$need" != "[]" ]; then
+		enabled=false
+		note="${note:+$note; }names things or paths that are Unraid's: change them first"
+	fi
+	if grep -q '^#argumentDescription=' "$dir/script"; then
+		enabled=false
+		note="${note:+$note; }asked for arguments in User Scripts, and a cron job gives none"
+	fi
+	if grep -q '^#noParity=true' "$dir/script"; then
+		note="${note:+$note; }did not run during a parity check; here it does"
+	fi
+	convert "$dir/script" "$safe"
+	if [ -n "$missing" ]; then
+		enabled=false
+		note="${note:+$note; }needs $missing, which this server does not have"
+	fi
+
+	action=add
+	if jq -e --arg n "$name" --arg id "userscripts-$safe" 'any(.[]; .name == $n or .id == $id)' <<<"$jobs" >/dev/null; then
+		action=skip
+		note="${note:+$note; }a job of this name is on the cron page already"
+	elif ! same_or_absent "$work/main.sh" "$SCRIPTS/$safe.sh" ||
+		{ [ -e "$work/body" ] && ! same_or_absent "$work/body" "$SCRIPTS/$safe.script"; }; then
+		action=skip
+		note="${note:+$note; }another script file $safe is there already, and it is not overwritten"
+	fi
+
+	if [ "$mode" = apply ] && [ "$action" = add ]; then
+		mkdir -p "$SCRIPTS"
+		if [ -e "$work/body" ]; then put "$work/body" "$SCRIPTS/$safe.script"; fi
+		put "$work/main.sh" "$SCRIPTS/$safe.sh"
+		jobs=$(jq -c --arg id "userscripts-$safe" --arg n "$name" --arg at "$at" --arg p "$SCRIPTS/$safe.sh" \
+			--argjson on "$enabled" \
+			'. + [{id: $id, name: $n, schedule: $at, command: ("bash " + $p + " > /dev/null 2>&1"), enabled: $on, scriptPath: $p}]' <<<"$jobs")
+	fi
+	out=$(jq -c --arg n "$name" --arg f "$freq" --arg at "$at" --argjson on "$enabled" --argjson need "$need" \
+		--arg a "$action" --arg note "$note" \
+		'. + [{name: $n, was: $f, schedule: $at, enabled: $on, needs: $need, action: $a, note: $note}]' <<<"$out")
+done
+
+if [ "$mode" = apply ] && jq -e 'any(.[]; .action == "add")' <<<"$out" >/dev/null; then
+	mkdir -p "$(dirname "$CRON_JSON")"
+	# MOS's cron page takes no lock. If it saved meanwhile, do not write over it.
+	if [ -e "$work/before" ]; then
+		cmp -s -- "$work/before" "$CRON_JSON" || fail "The cron list changed while importing, so nothing was added. Try again."
+	elif [ -e "$CRON_JSON" ]; then
+		fail "The cron list changed while importing, so nothing was added. Try again."
+	fi
+	tmp=$(mktemp "$CRON_JSON.XXXXXX")
+	created+=("$tmp")
+	jq . <<<"$jobs" >"$tmp"
+	mv -- "$tmp" "$CRON_JSON"
+	if ! "$CRON_UPDATE" >"$work/cron.log" 2>&1; then
+		if [ -e "$work/before" ]; then cp -- "$work/before" "$CRON_JSON"; else rm -f -- "$CRON_JSON"; fi
+		"$CRON_UPDATE" >>"$work/cron.log" 2>&1 || true
+		fail "MOS could not load the new cron list, so the old one was put back: $(tail -c 300 "$work/cron.log")"
+	fi
+fi
+done_=1
+jq -n --arg mode "$mode" --arg source "$src" --arg warning "$warning" --slurpfile scripts <(printf '%s' "$out") \
+	'{mode: $mode, source: $source, warning: $warning, scripts: $scripts[0]}'

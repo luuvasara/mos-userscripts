@@ -1,0 +1,43 @@
+# mos-userscripts
+
+A [MOS](https://docs.mos-official.net/) plugin for people moving from Unraid: it turns a copy of the folder of the User Scripts plugin into jobs on MOS's cron page.
+
+## Install
+
+Add this repository as a hub repository (Settings, System Configuration, MOS Hub Settings): `https://github.com/luuvasara/mos-userscripts`, then install "User Scripts Import" from the hub.
+
+To build the package yourself: `./build.sh` (needs git and Docker) writes `dist/userscripts-*.deb`. `./test.sh` runs the tests.
+
+## Use
+
+1. Copy `config/plugins/user.scripts` from your Unraid flash drive to the server, ex. to `/boot/optional/user.scripts`.
+2. Open the plugin page and press "Look at the folder". Nothing is changed. Each script is listed with its time, whether it will be on, and why not.
+3. Press "Import". New jobs appear under Settings, Cron, where you can edit, run or switch them on.
+
+## What it does
+
+- Scripts go to `/boot/optional/scripts/cron`, so they and their jobs are kept over a restart.
+- Hourly, daily, weekly and monthly become the times Unraid uses by default. Custom times are checked before they are used. "At startup of array" and "at first array start" become `@reboot`.
+- A script arrives switched off if it names Unraid commands or paths (ex. `mdcmd`, `/mnt/user`), had no schedule, asks for arguments, has a time that is not valid, or needs an interpreter the server does not have.
+- A converted script does not start while its previous run is still going. This is one commented line in the script, or the small wrapper for other interpreters.
+- An existing job or script file is never changed.
+
+## Limits
+
+- The search for Unraid commands and paths is a text search. Read your scripts before switching them on.
+- Cron jobs keep no output and send no message. To keep output, write it to a file on a pool in the script.
+- `@reboot` jobs can start before pools are mounted.
+- If the Unraid server still runs, its schedules run too.
+- At most 200 scripts, each at most 1 MiB, plain text. Links are not followed.
+- Using the page needs an admin account.
+- MOS's cron page takes no lock. Do not save jobs there while importing.
+
+## Uninstall
+
+Removing the plugin in MOS leaves the imported jobs and scripts in place. Delete the ones you do not want on the cron page. The plugin starts no service.
+
+## Tested
+
+The converter is tested in a Debian container, including its times against the real cron. It is written against the sources of MOS 0.6.4.
+
+GPL-2.0, see `LICENSE`.
