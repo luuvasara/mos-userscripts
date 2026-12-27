@@ -38,6 +38,6 @@ Removing the plugin in MOS leaves the imported jobs and scripts in place. Delete
 
 ## Tested
 
-The converter is tested in a Debian container, including its times against the real cron. It is written against the sources of MOS 0.6.4.
+On MOS 0.6.4 (amd64) in a virtual machine: install, import through the page, scheduled runs, a restart and uninstall. Not yet tried: arm64, a folder from a real Unraid server.
 
 GPL-2.0, see `LICENSE`.
