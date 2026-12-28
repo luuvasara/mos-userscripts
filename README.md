@@ -14,6 +14,8 @@ To build the package yourself: `./build.sh` (needs git and Docker) writes `dist/
 2. Open the plugin page and press "Look at the folder". Nothing is changed. Each script is listed with its time, whether it will be on, and why not.
 3. Press "Import". New jobs appear under Settings, Cron, where you can edit, run or switch them on.
 
+A script that has to run before files move between pools can start [mos-mover](https://github.com/luuvasara/mos-mover) itself, with `/usr/bin/plugins/mos-mover run --notify`, once the plan of its moves has been shown.
+
 ## What it does
 
 - Scripts go to `/boot/optional/scripts/cron`, so they and their jobs are kept over a restart.
