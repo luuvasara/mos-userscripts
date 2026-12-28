@@ -1,6 +1,6 @@
 # mos-userscripts
 
-A [MOS](https://docs.mos-official.net/) plugin for people moving from Unraid: it turns a copy of the folder of the User Scripts plugin into jobs on MOS's cron page.
+A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for servers and homelabs. It helps you move your NAS from Unraid: a copy of the folder of the User Scripts plugin becomes cron jobs on MOS's cron page.
 
 ## Install
 
