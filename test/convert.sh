@@ -221,7 +221,11 @@ check "$w/warn.json" '(.warning | contains("schedule.json")) and all(.scripts[];
 echo '{"source": "relative"}' >"$SETTINGS"
 refuses "a relative folder" "full path"
 echo '{"source": "/nowhere"}' >"$SETTINGS"
-refuses "a missing folder" "No scripts folder"
+run plan >"$w/missing.json"
+check "$w/missing.json" '.missing == true and .source == "/nowhere" and .scripts == []' "a missing folder is told, not an error"
+if run apply >"$w/out" 2>"$w/err"; then die "apply without a folder accepted"; fi
+grep -q "No scripts folder" "$w/err" || die "apply without a folder: reason missing"
+ok
 echo 'x' >"$SETTINGS"
 refuses "broken settings" "settings file"
 if run nonsense 2>"$w/err"; then die "unknown mode accepted"; fi

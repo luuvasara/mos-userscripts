@@ -5,7 +5,7 @@
   "repository": "https://github.com/luuvasara/mos-userscripts",
   "driver": false,
   "settings": true,
-  "icon": "",
+  "icon": "https://raw.githubusercontent.com/luuvasara/mos-templates/main/images/userscripts.png",
   "homepage": "https://github.com/luuvasara/mos-userscripts",
   "support": "https://github.com/luuvasara/mos-userscripts/issues",
   "author": "luuvasara",

@@ -32,6 +32,14 @@
     <v-alert v-if="error" type="error" variant="tonal" class="mb-4">
       {{ error }}
     </v-alert>
+    <v-alert v-if="missing" type="info" variant="tonal" class="mb-4">
+      <p class="mb-2">There are no scripts in <code>{{ missing }}</code> yet. To bring yours over:</p>
+      <ol class="pl-5">
+        <li>Copy the folder config/plugins/user.scripts from the Unraid flash drive to this server, ex. over a share.</li>
+        <li>Enter the place you copied it to above. The folder itself must hold the folder scripts.</li>
+        <li>Press Look at the folder. That only shows what would be added.</li>
+      </ol>
+    </v-alert>
     <v-alert v-if="warning" type="warning" variant="tonal" class="mb-4">{{ warning }}</v-alert>
     <v-alert v-if="added" type="success" variant="tonal" class="mb-4">
       Added {{ added }} {{ added === 1 ? 'job' : 'jobs' }}. Open Settings, Cron to check them, run one by hand or
@@ -82,6 +90,7 @@ const scripts = ref([]);
 const error = ref('');
 const warning = ref('');
 const added = ref(0);
+const missing = ref('');
 const busy = ref(false);
 
 const toAdd = computed(() => scripts.value.filter((s) => s.action === 'add').length);
@@ -110,9 +119,11 @@ async function guard(work) {
 async function plan() {
   scripts.value = [];
   warning.value = '';
+  missing.value = '';
   const out = await run('plan');
   scripts.value = out.scripts;
   warning.value = out.warning;
+  missing.value = out.missing ? out.source : '';
 }
 
 const check = () =>

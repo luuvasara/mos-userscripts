@@ -47,7 +47,14 @@ if [ -e "$SETTINGS" ]; then
 		fail "The plugin's settings file $SETTINGS cannot be read. Save the folder again on this page."
 fi
 [[ $src == /* ]] || fail "The folder must be a full path that starts with /, ex. /boot/optional/user.scripts."
-[ -d "$src/scripts" ] || fail "No scripts folder in $src. Copy the folder config/plugins/user.scripts from the Unraid flash drive there, or name the folder you copied it to."
+if [ ! -d "$src/scripts" ]; then
+	# Looking before anything was copied is where everyone starts, so it is not an error.
+	if [ "$mode" = plan ]; then
+		jq -n --arg source "$src" '{mode: "plan", source: $source, missing: true, warning: "", scripts: []}'
+		exit 0
+	fi
+	fail "No scripts folder in $src. Copy the folder config/plugins/user.scripts from the Unraid flash drive there, or name the folder you copied it to."
+fi
 
 jobs='[]'
 if [ -e "$CRON_JSON" ]; then
