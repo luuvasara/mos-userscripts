@@ -4,7 +4,9 @@ A [MOS](https://docs.mos-official.net/) plugin for people moving from Unraid: it
 
 ## Install
 
-Add this repository as a hub repository (Settings, System Configuration, MOS Hub Settings): `https://github.com/luuvasara/mos-userscripts`, then install "User Scripts Import" from the hub.
+Open Settings, System Configuration, MOS Hub Settings and add [mos-templates](https://github.com/luuvasara/mos-templates), the list of our plugins and app templates: `https://github.com/luuvasara/mos-templates`. Then install "User Scripts Import" from the hub.
+
+For this plugin alone, add `https://github.com/luuvasara/mos-userscripts` instead.
 
 To build the package yourself: `./build.sh` (needs git and Docker) writes `dist/userscripts-*.deb`. `./test.sh` runs the tests.
 
