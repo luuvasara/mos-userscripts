@@ -1,3 +1,5 @@
+<img src="images/userscripts.png" alt="User Scripts Import icon" width="96" align="right">
+
 # mos-userscripts
 
 A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System for servers and homelabs. It helps you move your NAS from Unraid: a copy of the folder of the User Scripts plugin becomes cron jobs on MOS's cron page.
