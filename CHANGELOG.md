@@ -1,5 +1,9 @@
 # Changelog
 
+## next
+
+- Words in tinted boxes and chips are written in the text colour, so that they can be read in the light theme too (orange on light orange was 2.1:1). The tint and the icon keep the colour.
+
 ## 0.1.2
 
 - Help buttons on touch screens: a tap now opens the explanation and it stays open; a tap elsewhere closes it.
