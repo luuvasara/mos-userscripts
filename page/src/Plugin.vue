@@ -12,7 +12,7 @@
           v-model="source"
           label="Folder with your User Scripts"
           placeholder="/boot/optional/user.scripts"
-          hint="A copy of config/plugins/user.scripts from the Unraid flash drive: it holds scripts/ and schedule.json. Any folder on this server works, ex. /mnt/disk1/user.scripts."
+          hint="A copy of config/plugins/user.scripts from the Unraid flash drive: it holds scripts/ and schedule.json. Any folder on this server works, ex. /mnt/POOL/appdata/user.scripts."
           persistent-hint
           density="comfortable"
         />
@@ -69,7 +69,7 @@
     <p v-if="scripts.length" class="text-caption mt-3">
       Unraid-only things are found by searching the text for known paths and commands, so read your scripts yourself
       too. Cron jobs keep no output: to keep it, write it to a file on a pool in the script, ex.
-      exec &gt;&gt;/mnt/pool/backup.log 2&gt;&amp;1. Jobs stay when this plugin is removed.
+      exec &gt;&gt;/mnt/POOL/appdata/backup.log 2&gt;&amp;1. Jobs stay when this plugin is removed.
     </p>
   </v-container>
 </template>

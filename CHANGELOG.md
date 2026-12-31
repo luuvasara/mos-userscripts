@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Your settings stay when the plugin is installed over itself: the package no longer brings a settings file, the defaults are in the program.
+- The example folder and log file on the page are inside appdata: a folder at the top of a pool shows up as a share where the pools are joined into one.
 - The package takes its homepage, author and support link from the hub entry.
 
 ## 2026.1231.2
