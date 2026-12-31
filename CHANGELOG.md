@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Your settings stay when the plugin is installed over itself: the package no longer brings a settings file, the defaults are in the program.
+- The package takes its homepage, author and support link from the hub entry.
+
 ## 2026.1231.2
 
 - Words in tinted boxes and chips are written in the text colour, so that they can be read in the light theme too (orange on light orange was 2.1:1). The tint and the icon keep the colour.

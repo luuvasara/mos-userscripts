@@ -12,7 +12,7 @@ version=$(sed -n "s/^ *version: '\([0-9]*\.[0-9]*\.[0-9]*\)',$/\1/p" page/plugin
 epoch=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}
 deb=userscripts-$version-1+mos-plugin_all.deb
 mkdir -p dist
-tar -c LICENSE bin page/package.json page/package-lock.json page/plugin.config.js page/vite.config.js page/index.html page/src --transform='s,^images/userscripts\.png$,page/public/icon.png,' images/userscripts.png |
+tar -c LICENSE bin plugins/userscripts.json page/package.json page/package-lock.json page/plugin.config.js page/vite.config.js page/index.html page/src --transform='s,^images/userscripts\.png$,page/public/icon.png,' images/userscripts.png |
 	docker run --rm -i --memory=1500m --memory-swap=1500m -e V="$version" -e E="$epoch" -e D="$deb" "$node" sh -euc '
 		mkdir /w; cd /w; tar x
 		(cd page && npm ci --no-audit --no-fund >&2 && npm run build >&2)
