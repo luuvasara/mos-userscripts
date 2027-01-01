@@ -6,7 +6,7 @@ A plugin for [MOS](https://docs.mos-official.net/), the Modular Operating System
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-1-dark.png">
-  <img src="images/screenshot-1.png" alt="User Scripts import: the folder to read, and the scripts found, each with its cron time, whether it arrives on or off, and Unraid-only things found in it">
+  <img src="images/screenshot-1.png" alt="User Scripts import: the scripts found, each with its cron time, whether it arrives on or off, and why">
 </picture>
 
 *You see every script and its schedule before anything is imported.*
