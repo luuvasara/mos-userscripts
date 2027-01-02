@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.102.1
 
 - Options on a script's first line (ex. `#!/bin/bash -e`, `-eu`, `-x`, `-o pipefail`) are kept as a `set` line in the imported script. A script with an option that cannot be kept (ex. `-l`) arrives switched off, with the reason. Scripts imported earlier are not changed: add the `set` line to them on the cron page.
 
