@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Options on a script's first line (ex. `#!/bin/bash -e`, `-eu`, `-x`, `-o pipefail`) are kept as a `set` line in the imported script. A script with an option that cannot be kept (ex. `-l`) arrives switched off, with the reason. Scripts imported earlier are not changed: add the `set` line to them on the cron page.
+
 ## 2027.101.1
 
 - Your settings stay when the plugin is installed over itself: the package no longer brings a settings file, the defaults are in the program.

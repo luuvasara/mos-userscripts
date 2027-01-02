@@ -155,10 +155,28 @@ needs() {
 	printf '%s\n' "${found[@]+"${found[@]}"}" | jq -R . | jq -sc 'map(select(. != ""))'
 }
 
+# Splits the words after bash or sh on the first line into what "set" can do
+# inside the script (kept) and what it cannot (lost).
+shell_options() { # words
+	local o='allexport|braceexpand|errexit|errtrace|functrace|hashall|histexpand|keyword|monitor|noclobber|noexec|noglob|notify|nounset|physical|pipefail|posix|verbose|xtrace'
+	while [ $# -gt 0 ]; do
+		if [[ $1 =~ ^-[abefhkmnuvxBCEHPT]+$ ]]; then
+			kept+=("$1")
+		elif [[ $1 =~ ^-[abefhkmnuvxBCEHPT]*o$ && ${2:-} =~ ^($o)$ ]]; then
+			kept+=("$1" "$2")
+			shift
+		elif [[ $1 != - && $1 != -- ]]; then
+			lost="${lost:+$lost }$1"
+		fi
+		shift
+	done
+}
+
 # Writes the files of one script to $work: main.sh, and body for another interpreter.
 convert() { # file safe
-	local first prog="" arg="" lock quoted
-	missing=""
+	local first prog="" arg="" lock quoted shell=""
+	local -a words=()
+	missing="" lost="" kept=()
 	lock=$(printf '%q' "$LOCKS/mos-userscripts-$2.lock")
 	rm -f -- "$work/main.sh" "$work/body"
 	tr -d '\r' <"$1" >"$work/clean"
@@ -166,16 +184,33 @@ convert() { # file safe
 	if [[ $first == '#!'* ]]; then
 		read -r prog arg <<<"${first:2}" || true
 	fi
-	case "${prog##*/} ${arg%% *}" in
-	" " | "bash "* | "sh "* | "env bash" | "env sh")
+	read -ra words <<<"$arg"
+	case ${prog##*/} in
+	"") [ -n "$arg" ] || shell=1 ;;
+	bash | sh) shell=1 ;;
+	env)
+		if [[ ${words[0]:-} == -S* ]]; then
+			words[0]=${words[0]#-S}
+			[ -n "${words[0]}" ] || words=("${words[@]:1}")
+		fi
+		case ${words[0]:-} in bash | sh | */bash | */sh)
+			shell=1
+			words=("${words[@]:1}")
+			;;
+		esac
+		;;
+	esac
+	if [ -n "$shell" ]; then
+		shell_options "${words[@]+"${words[@]}"}"
 		{
 			if [ -n "$prog" ]; then printf '%s\n' "$first"; else echo '#!/bin/bash'; fi
 			# One line, so the script stays editable on the cron page.
 			printf '[ "${MOS_US_LOCK:-}" = "$0" ] || MOS_US_LOCK=$0 exec flock -n -o %s bash "$0" "$@" # never twice at once\n' "$lock"
+			# The file is run as "bash file", which does not read the first line.
+			if [ ${#kept[@]} -gt 0 ]; then echo "set ${kept[*]} # the options of the first line"; fi
 			if [ -n "$prog" ]; then tail -n +2 "$work/clean"; else cat "$work/clean"; fi
 		} >"$work/main.sh"
-		;;
-	*)
+	else
 		# Another interpreter. It is named on the command line, because files
 		# on a FAT boot drive cannot be executed.
 		if [ "${prog##*/}" = env ]; then
@@ -188,8 +223,7 @@ convert() { # file safe
 		if [ -n "$arg" ]; then quoted+=" $(printf '%q' "$arg")"; fi
 		printf '#!/bin/bash\n# Runs %s.script with its own interpreter, never twice at once.\nexec flock -n -o %s %s %q\n' \
 			"$2" "$lock" "$quoted" "$SCRIPTS/$2.script" >"$work/main.sh"
-		;;
-	esac
+	fi
 }
 
 same_or_absent() { # new existing
@@ -280,6 +314,10 @@ for dir in "$src/scripts"/*/; do
 	if [ -n "$missing" ]; then
 		enabled=false
 		note="${note:+$note; }needs $missing, which this server does not have"
+	fi
+	if [ -n "$lost" ]; then
+		enabled=false
+		note="${note:+$note; }its first line gives the shell $lost, which cannot be kept in a cron job: put what it did into the script, then switch it on"
 	fi
 
 	action=add

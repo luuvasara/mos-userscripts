@@ -33,7 +33,8 @@ A script that has to run before files move between pools can start [mos-mover](h
 
 - Scripts go to `/boot/optional/scripts/cron`, so they and their jobs are kept over a restart.
 - Hourly, daily, weekly and monthly become the times Unraid uses by default. Custom times are checked before they are used. Scripts that ran at the start of the array get `@reboot`.
-- A script arrives switched off if it names Unraid commands or paths (ex. `mdcmd`, `/mnt/user`), had no schedule, asks for arguments, has a time that is not valid, or needs an interpreter the server does not have.
+- Options for bash or sh on the first line (ex. `-e`, `-u`, `-x`, `-o pipefail`) are kept as a `set` line in the script, because a cron job does not read the first line.
+- A script arrives switched off if its first line has an option that cannot be kept (ex. `-l`), or if it names Unraid commands or paths (ex. `mdcmd`, `/mnt/user`), had no schedule, asks for arguments, has a time that is not valid, or needs an interpreter the server does not have.
 - A converted script does not start while its previous run is still going. This is one commented line in the script, or the small wrapper for other interpreters.
 - An existing job or script file is never changed.
 

@@ -95,6 +95,37 @@ run apply >"$w/again.json"
 cmp -s "$w/before" "$CRON_JSON" || die "a second run changed cron.json"
 check "$w/again.json" 'all(.scripts[]; .action == "skip")' "a second run skips everything"
 
+echo "== options on the first line are kept, or the job arrives off"
+reset
+# A failing command must stop these before the second line.
+stops() { add "$1" daily "" "$2"'\ncd /nowhere\necho '"$1"' >>'"$w"'/ran\n'; }
+stops e '#!/bin/bash -e'
+stops eu '#!/bin/bash -eu'
+stops split '#!/usr/bin/env -S bash -e'
+stops envword '#!/usr/bin/env bash -e'
+stops sh '#!/bin/sh -e'
+stops words '#!/bin/bash -e -u'
+stops long '#!/bin/bash -euo pipefail'
+add pipe daily "" '#!/bin/bash -o pipefail\nfalse | true || exit 0\necho pipe >>'"$w"'/ran\n'
+add trace daily "" '#!/bin/bash -x\ntrue\n'
+add login daily "" '#!/bin/bash -l\ntrue\n'
+add odd daily "" '#!/bin/bash --posix -e\ntrue\n'
+add badname daily "" '#!/bin/bash -o nosuch\ntrue\n'
+run apply >"$w/opts.json"
+for j in e eu split envword sh words long pipe; do
+	check "$CRON_JSON" "$(job $j) | .enabled" "$j arrives on"
+	bash "$SCRIPTS/$j.sh" >/dev/null 2>&1 || true
+done
+[ ! -e "$w/ran" ] || die "an option of the first line is lost: $(tr '\n' ' ' <"$w/ran")"
+ok
+bash "$SCRIPTS/trace.sh" 2>&1 | grep -q '^+ true' || die "-x is lost"
+ok
+for j in login odd badname; do
+	check "$CRON_JSON" "$(job $j) | .enabled == false" "$j arrives off"
+	check "$w/opts.json" "$(s $j) | .note | contains(\"cannot be kept\")" "$j: told why"
+done
+check "$w/opts.json" "$(s login) | .note | contains(\"-l,\")" "the option is named"
+
 echo "== every accepted schedule is one the real cron takes"
 reset
 i=0
