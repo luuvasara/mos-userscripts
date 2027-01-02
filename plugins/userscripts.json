@@ -1,6 +1,6 @@
 {
   "name": "User Scripts Import",
-  "description": "Brings Unraid user scripts to MOS.\n\nTurns a copy of the folder of Unraid's User Scripts plugin into cron jobs on MOS's cron page, with their schedules. Scripts that use Unraid commands or paths arrive switched off.\n\nGood for: moving a server from Unraid with scripts you want to keep.\nNot needed if: you have no Unraid scripts; write new jobs on MOS's cron page.\n\nNeeds: a copy of config/plugins/user.scripts from the Unraid flash drive. Runs as root, changes nothing until you press Import; existing jobs and scripts are never changed. Imported jobs stay when you uninstall.",
+  "description": "Brings Unraid user scripts to MOS.\n\nWhy: MOS has a cron page but no import, so every script and its schedule would have to be entered again by hand, and one that calls an Unraid command fails there.\n\nTurns a copy of the folder of Unraid's User Scripts plugin into cron jobs on MOS's cron page, with their schedules. Scripts that use Unraid commands or paths arrive switched off.\n\nGood for: moving a server from Unraid with scripts you want to keep.\nNot needed if: you have no Unraid scripts; write new jobs on MOS's cron page.\n\nNeeds: a copy of config/plugins/user.scripts from the Unraid flash drive. Runs as root, changes nothing until you press Import; existing jobs and scripts are never changed. Imported jobs stay when you uninstall.",
   "category": ["Utilities"],
   "repository": "https://github.com/luuvasara/mos-userscripts",
   "driver": false,
